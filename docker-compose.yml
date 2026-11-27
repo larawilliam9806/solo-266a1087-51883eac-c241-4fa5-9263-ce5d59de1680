@@ -1,16 +1,30 @@
+# 两个服务进程（容器）共用同一个 SQLite 文件：
+# locator-1 / locator-2 挂载同一个命名卷，写事务通过 SQLite WAL 的
+# BEGIN IMMEDIATE 串行化，低轮次上报即使跨进程也无法覆盖已生效的新表。
+x-locator: &locator
+  build: .
+  image: mac-locator:latest
+  environment:
+    # 表有效期（秒）：采集时刻距今超过该值的表不参与定位
+    TABLE_TTL_SECONDS: "900"
+    DB_PATH: /data/locator.db
+  volumes:
+    - locator-data:/data
+  restart: unless-stopped
+
 services:
-  locator:
-    build: .
-    image: mac-locator:latest
+  locator-1:
+    <<: *locator
     ports:
       - "8000:8000"
-    environment:
-      # 表有效期（秒）：采集时刻距今超过该值的表不参与定位
-      TABLE_TTL_SECONDS: "900"
-      DB_PATH: /data/locator.db
-    volumes:
-      - locator-data:/data
-    restart: unless-stopped
+
+  locator-2:
+    <<: *locator
+    ports:
+      - "8001:8000"
+    depends_on:
+      locator-1:
+        condition: service_started
 
 volumes:
   locator-data:
